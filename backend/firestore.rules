@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only the backend (Admin SDK, which bypasses these rules) writes for now.
+    // The Android app will get read/write access for the signed-in doctor in the app-sync step.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
