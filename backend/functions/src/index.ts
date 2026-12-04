@@ -24,7 +24,7 @@ const GRAPH_API_VERSION = defineString("GRAPH_API_VERSION", { default: "v23.0" }
 
 const store = () => new FirestoreStore(getFirestore());
 const messenger = () =>
-  new CloudApiMessenger(WHATSAPP_PHONE_NUMBER_ID.value(), WHATSAPP_TOKEN.value(), GRAPH_API_VERSION.value());
+  new CloudApiMessenger(WHATSAPP_PHONE_NUMBER_ID.value().trim(), WHATSAPP_TOKEN.value().trim(), GRAPH_API_VERSION.value().trim());
 
 /**
  * WhatsApp webhook. Meta calls GET once to verify the URL, then POSTs every incoming message.
@@ -34,7 +34,9 @@ export const whatsappWebhook = onRequest(
   { secrets: [WHATSAPP_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN] },
   async (req, res) => {
     if (req.method === "GET") {
-      const ok = req.query["hub.mode"] === "subscribe" && req.query["hub.verify_token"] === WHATSAPP_VERIFY_TOKEN.value();
+      const given = String(req.query["hub.verify_token"] ?? "").trim();
+      const ok = req.query["hub.mode"] === "subscribe" && given.length > 0 && given === WHATSAPP_VERIFY_TOKEN.value().trim();
+      if (!ok) console.warn("Webhook verification failed: mode or verify token did not match");
       if (ok) res.status(200).send(String(req.query["hub.challenge"] ?? ""));
       else res.sendStatus(403);
       return;
@@ -43,7 +45,8 @@ export const whatsappWebhook = onRequest(
       res.sendStatus(405);
       return;
     }
-    if (!verifySignature(req.rawBody, req.get("x-hub-signature-256"), WHATSAPP_APP_SECRET.value())) {
+    if (!verifySignature(req.rawBody, req.get("x-hub-signature-256"), WHATSAPP_APP_SECRET.value().trim())) {
+      console.warn("Rejected webhook POST: bad or missing X-Hub-Signature-256 (check WHATSAPP_APP_SECRET)");
       res.sendStatus(401);
       return;
     }
