@@ -117,3 +117,57 @@ data class LabWithTotals(
     val totalMinor: Long,
     val unpaidMinor: Long,
 )
+
+/** A visiting specialist doctor (e.g. a dermatologist who comes in on Saturdays). */
+@Entity(tableName = "specialists")
+data class Specialist(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val specialty: String = "",
+    val phone: String = "",
+    val email: String = "",
+    /** Usual fee the clinic pays per visit, pre-filled when a visit is added. */
+    val defaultFeeMinor: Long = 0,
+    val notes: String = "",
+)
+
+/**
+ * One visit of a specialist to the clinic. The fee is what the clinic pays the specialist,
+ * so it counts as an expense on the visit date (cancelled visits are excluded).
+ */
+@Entity(
+    tableName = "specialist_visits",
+    foreignKeys = [
+        ForeignKey(entity = Specialist::class, parentColumns = ["id"], childColumns = ["specialistId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("specialistId"), Index("startMillis")],
+)
+data class SpecialistVisit(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val specialistId: Long,
+    val startMillis: Long,
+    val durationMinutes: Int = 120,
+    val feeMinor: Long = 0,
+    val paid: Boolean = false,
+    val cancelled: Boolean = false,
+    val notes: String = "",
+)
+
+data class VisitWithSpecialist(
+    @androidx.room.Embedded val visit: SpecialistVisit,
+    val specialistName: String,
+    val specialty: String,
+    val specialistPhone: String,
+)
+
+data class VisitFee(val startMillis: Long, val feeMinor: Long)
+
+data class SpecialistWithTotals(
+    val id: Long,
+    val name: String,
+    val specialty: String,
+    val phone: String,
+    val visitCount: Int,
+    val totalFeeMinor: Long,
+    val unpaidMinor: Long,
+)

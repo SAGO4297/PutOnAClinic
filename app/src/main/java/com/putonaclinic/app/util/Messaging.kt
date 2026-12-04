@@ -20,6 +20,10 @@ object Messaging {
     }
 
     fun openWhatsApp(context: Context, phone: String, message: String): Boolean {
+        if (!PhoneNumbers.isValid(phone)) {
+            Toast.makeText(context, "$phone doesn't look like a valid mobile number. Fix it in Patients first.", Toast.LENGTH_LONG).show()
+            return false
+        }
         val uri = Uri.parse("https://wa.me/" + PhoneNumbers.waId(phone) + "?text=" + Uri.encode(message))
         return launch(context, Intent(Intent.ACTION_VIEW, uri), "WhatsApp is not installed")
     }

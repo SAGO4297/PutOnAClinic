@@ -119,3 +119,58 @@ interface AppointmentDao {
     @Query("UPDATE appointments SET reminderSentAt = :at WHERE id = :id")
     suspend fun markReminderSent(id: Long, at: Long)
 }
+
+@Dao
+interface SpecialistDao {
+    @Query(
+        """
+        SELECT s.id, s.name, s.specialty, s.phone,
+               COUNT(v.id) AS visitCount,
+               COALESCE(SUM(v.feeMinor), 0) AS totalFeeMinor,
+               COALESCE(SUM(CASE WHEN v.paid = 0 THEN v.feeMinor ELSE 0 END), 0) AS unpaidMinor
+        FROM specialists s LEFT JOIN specialist_visits v ON v.specialistId = s.id AND v.cancelled = 0
+        GROUP BY s.id ORDER BY s.name COLLATE NOCASE
+        """
+    )
+    fun observeWithTotals(): Flow<List<SpecialistWithTotals>>
+
+    @Query("SELECT * FROM specialists ORDER BY name COLLATE NOCASE")
+    fun observeAll(): Flow<List<Specialist>>
+
+    @Query("SELECT * FROM specialists WHERE id = :id")
+    fun observe(id: Long): Flow<Specialist?>
+
+    @Upsert
+    suspend fun upsert(specialist: Specialist): Long
+
+    @Delete
+    suspend fun delete(specialist: Specialist)
+
+    @Query(
+        """
+        SELECT v.*, s.name AS specialistName, s.specialty AS specialty, s.phone AS specialistPhone
+        FROM specialist_visits v JOIN specialists s ON s.id = v.specialistId
+        WHERE v.startMillis >= :fromMillis AND v.startMillis < :toMillis
+        ORDER BY v.startMillis
+        """
+    )
+    fun observeVisitsBetween(fromMillis: Long, toMillis: Long): Flow<List<VisitWithSpecialist>>
+
+    @Query(
+        """
+        SELECT v.*, s.name AS specialistName, s.specialty AS specialty, s.phone AS specialistPhone
+        FROM specialist_visits v JOIN specialists s ON s.id = v.specialistId
+        WHERE v.specialistId = :specialistId ORDER BY v.startMillis DESC
+        """
+    )
+    fun observeVisitsFor(specialistId: Long): Flow<List<VisitWithSpecialist>>
+
+    @Upsert
+    suspend fun upsertVisit(visit: SpecialistVisit): Long
+
+    @Delete
+    suspend fun deleteVisit(visit: SpecialistVisit)
+
+    @Query("SELECT startMillis, feeMinor FROM specialist_visits WHERE cancelled = 0")
+    fun observeVisitFees(): Flow<List<VisitFee>>
+}

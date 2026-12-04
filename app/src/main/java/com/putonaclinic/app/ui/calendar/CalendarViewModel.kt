@@ -5,6 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.putonaclinic.app.AppContainer
 import com.putonaclinic.app.data.Appointment
 import com.putonaclinic.app.data.Patient
+import com.putonaclinic.app.data.Specialist
+import com.putonaclinic.app.data.SpecialistVisit
+import com.putonaclinic.app.data.VisitWithSpecialist
 import com.putonaclinic.app.domain.PhoneNumbers
 import com.putonaclinic.app.domain.ReminderMessage
 import com.putonaclinic.app.util.Dates
@@ -23,6 +26,7 @@ import java.time.ZoneId
 class CalendarViewModel(private val container: AppContainer) : ViewModel() {
     private val apptDao = container.database.appointmentDao()
     private val patientDao = container.database.patientDao()
+    private val specialistDao = container.database.specialistDao()
 
     val month = MutableStateFlow(YearMonth.now())
     val selectedDate = MutableStateFlow(LocalDate.now())
@@ -32,6 +36,17 @@ class CalendarViewModel(private val container: AppContainer) : ViewModel() {
     val monthAppointments: StateFlow<List<Appointment>> = month.flatMapLatest { m ->
         apptDao.observeBetween(Dates.startOfDayMillis(m.atDay(1)), Dates.startOfDayMillis(m.plusMonths(1).atDay(1)))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val monthVisits: StateFlow<List<VisitWithSpecialist>> = month.flatMapLatest { m ->
+        specialistDao.observeVisitsBetween(Dates.startOfDayMillis(m.atDay(1)), Dates.startOfDayMillis(m.plusMonths(1).atDay(1)))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val specialists: StateFlow<List<Specialist>> =
+        specialistDao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun saveVisit(v: SpecialistVisit) = container.appScope.launch { specialistDao.upsertVisit(v) }
+    fun deleteVisit(v: SpecialistVisit) = container.appScope.launch { specialistDao.deleteVisit(v) }
 
     val patients: StateFlow<List<Patient>> =
         patientDao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

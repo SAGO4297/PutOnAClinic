@@ -61,6 +61,14 @@ fun DashboardScreen(onOpenSettings: () -> Unit, onOpenCalendar: () -> Unit) {
             Card(onClick = onOpenCalendar, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Text("Today", style = MaterialTheme.typography.titleMedium)
+                    state.todaysVisits.forEach {
+                        Text(
+                            "Visiting: ${it.specialistName}" + (if (it.specialty.isNotBlank()) " (${it.specialty})" else "") +
+                                " from ${Dates.formatTime(it.visit.startMillis)}",
+                            color = MaterialTheme.colorScheme.tertiary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                     if (state.todaysAppointments.isEmpty()) {
                         Text("No appointments today", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
@@ -93,7 +101,7 @@ fun DashboardScreen(onOpenSettings: () -> Unit, onOpenCalendar: () -> Unit) {
                 Column(Modifier.padding(16.dp)) {
                     Text("Income vs expenses", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Expenses include lab invoices",
+                        "Expenses include lab invoices and visiting doctors\u2019 fees",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

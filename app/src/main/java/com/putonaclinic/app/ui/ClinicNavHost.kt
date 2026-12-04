@@ -35,6 +35,8 @@ import com.putonaclinic.app.ui.patients.ImportContactsScreen
 import com.putonaclinic.app.ui.patients.PatientEditScreen
 import com.putonaclinic.app.ui.patients.PatientsScreen
 import com.putonaclinic.app.ui.settings.SettingsScreen
+import com.putonaclinic.app.ui.specialists.SpecialistDetailScreen
+import com.putonaclinic.app.ui.specialists.SpecialistEditScreen
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
@@ -42,7 +44,7 @@ private val tabs = listOf(
     Tab("dashboard", "Home", Icons.Filled.Dashboard),
     Tab("calendar", "Calendar", Icons.Filled.CalendarMonth),
     Tab("patients", "Patients", Icons.Filled.People),
-    Tab("labs", "Labs", Icons.Filled.Biotech),
+    Tab("labs", "Partners", Icons.Filled.Biotech),
     Tab("finance", "Finance", Icons.Filled.AccountBalanceWallet),
 )
 
@@ -93,7 +95,12 @@ fun ClinicNavHost() {
             }
             composable("patients/import") { ImportContactsScreen(onDone = { nav.popBackStack() }) }
             composable("labs") {
-                LabsScreen(onAdd = { nav.navigate("lab/edit/0") }, onOpen = { nav.navigate("lab/$it") })
+                LabsScreen(
+                    onAddLab = { nav.navigate("lab/edit/0") },
+                    onOpenLab = { nav.navigate("lab/$it") },
+                    onAddSpecialist = { nav.navigate("specialist/edit/0") },
+                    onOpenSpecialist = { nav.navigate("specialist/$it") },
+                )
             }
             composable("lab/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 val id = it.arguments?.getLong("id") ?: 0L
@@ -101,6 +108,13 @@ fun ClinicNavHost() {
             }
             composable("lab/edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 LabEditScreen(it.arguments?.getLong("id") ?: 0L, onDone = { nav.popBackStack() })
+            }
+            composable("specialist/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+                val id = it.arguments?.getLong("id") ?: 0L
+                SpecialistDetailScreen(id, onBack = { nav.popBackStack() }, onEdit = { nav.navigate("specialist/edit/$id") })
+            }
+            composable("specialist/edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+                SpecialistEditScreen(it.arguments?.getLong("id") ?: 0L, onDone = { nav.popBackStack() })
             }
             composable("finance") { FinanceScreen() }
             composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }

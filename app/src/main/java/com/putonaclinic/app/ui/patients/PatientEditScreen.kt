@@ -29,6 +29,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.putonaclinic.app.data.Patient
 import com.putonaclinic.app.ui.components.FormColumn
+import com.putonaclinic.app.ui.components.PhoneField
 import com.putonaclinic.app.ui.components.appContainer
 import kotlinx.coroutines.launch
 
@@ -70,12 +71,7 @@ fun PatientEditScreen(patientId: Long, onDone: () -> Unit) {
     ) { padding ->
         FormColumn(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
             OutlinedTextField(name, { name = it }, label = { Text("Full name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(
-                phone, { phone = it }, label = { Text("Mobile number") }, singleLine = true,
-                supportingText = { Text("Local numbers get your default country code (Settings)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            PhoneField(phone, { phone = it }, "Mobile number")
             OutlinedTextField(
                 email, { email = it }, label = { Text("Email (optional)") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),

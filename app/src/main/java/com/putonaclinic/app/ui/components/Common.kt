@@ -109,3 +109,32 @@ fun DateField(epochDay: Long, onChange: (Long) -> Unit, label: String, modifier:
         ) { DatePicker(state = state) }
     }
 }
+
+/**
+ * Phone input that shows exactly which number will be saved (with country code),
+ * or flags it as invalid, so a typo can't silently become someone else's number.
+ */
+@Composable
+fun PhoneField(value: String, onValueChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
+    val cc = clinicSettings().defaultCountryCode
+    val normalized = com.putonaclinic.app.domain.PhoneNumbers.normalize(value, cc)
+    val invalid = value.isNotBlank() && normalized == null
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        isError = invalid,
+        supportingText = {
+            Text(
+                when {
+                    value.isBlank() -> "Local numbers get +$cc added (change in Settings)"
+                    invalid -> "Not a valid number. Check the digits."
+                    else -> "Will be saved as $normalized"
+                },
+            )
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+        modifier = modifier.fillMaxWidth(),
+    )
+}
