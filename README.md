@@ -28,9 +28,9 @@ Why native Kotlin rather than Flutter: the app leans on Android-specific feature
 
 ## Getting the app onto a phone (no Android Studio needed)
 
-Every push and pull request is built by GitHub Actions (`.github/workflows/android.yml`).
+Every push and pull request is built by GitHub Actions (`.github/workflows/ci.yml`).
 
-1. Open the repo on GitHub → **Actions** → the latest **Android build** run.
+1. Open the repo on GitHub → **Actions** → the latest **CI** run.
 2. Download the **putonaclinic-debug-apk** artifact (a zip) and unzip it.
 3. Copy the `.apk` to an Android phone (8.0 or newer) and open it. Android will ask you to allow installing from that source. This is normal for apps that are not from the Play Store.
 
