@@ -58,7 +58,7 @@ fun DashboardScreen(onOpenSettings: () -> Unit, onOpenCalendar: () -> Unit) {
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Card(Modifier.fillMaxWidth(), onClick = onOpenCalendar) {
+            Card(onClick = onOpenCalendar, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Text("Today", style = MaterialTheme.typography.titleMedium)
                     if (state.todaysAppointments.isEmpty()) {
