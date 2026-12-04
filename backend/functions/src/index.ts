@@ -52,11 +52,13 @@ export const whatsappWebhook = onRequest(
     }
 
     const messages = extractMessages(req.body);
+    console.log(`Webhook POST received: ${messages.length} message(s)`);
     const s = store();
     const wa = messenger();
     for (const m of messages) {
       try {
         await handleIncoming(m, s, wa, Date.now());
+        console.log(`Replied to ...${m.from.slice(-4)}`);
       } catch (e) {
         console.error("Failed to handle WhatsApp message", e);
       }
