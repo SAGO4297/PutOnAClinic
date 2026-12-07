@@ -198,7 +198,7 @@ class CloudSync(
             val (clinicName, doctorName) = clinicDefaults()
             val result = fns.getHttpsCallable("myClinic")
                 .call(mapOf("clinicName" to clinicName, "doctorName" to doctorName)).await()
-            val data = result.data as? Map<*, *> ?: error("Unexpected reply from the server")
+            val data = result.getData() as? Map<*, *> ?: error("Unexpected reply from the server")
             val clinicId = data["clinicId"] as? String ?: error("The server didn't return a clinic")
             clinicPath = "clinics/$clinicId"
             val current = _state.value
@@ -221,7 +221,7 @@ class CloudSync(
     suspend fun whatsAppSignupUrl(): String {
         val fns = functions ?: error(NOT_SET_UP)
         val result = fns.getHttpsCallable("startWhatsAppSignup").call(emptyMap<String, Any>()).await()
-        return (result.data as? Map<*, *>)?.get("url") as? String ?: error("The server didn't return a link")
+        return (result.getData() as? Map<*, *>)?.get("url") as? String ?: error("The server didn't return a link")
     }
 
     fun signOut() {
