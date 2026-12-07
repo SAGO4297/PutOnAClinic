@@ -29,7 +29,7 @@ Everything below needs **your** accounts, so I can't do it for you. Rough time: 
 6. **Verify token**: make up any long random string (e.g. from a password manager). You'll type it in two places.
 7. **Message templates** (WhatsApp Manager → Message templates → Create, category **Utility**, language English):
    - Name `appointment_reminder`, body:
-     `Hello {{1}}, this is a reminder of your appointment at {{2}} on {{3}} at {{4}}. Reply to this message if you need to reschedule.`
+     `Hello {{1}}, this is a friendly reminder of your appointment at {{2}} on {{3}} at {{4}}. Please arrive 10 minutes early. If you need to reschedule, simply reply to this message and we will help you.`
    - Name `new_booking_alert`, body:
      `Hello Doctor, a new appointment has been booked through WhatsApp. Patient name: {{1}}. Phone number: {{2}}. Appointment time: {{3}}. The patient has been added to your contacts in the app.`
      (Meta rejects templates that are short for their number of variables, so keep the extra words.)
