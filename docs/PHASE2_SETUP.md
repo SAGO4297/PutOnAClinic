@@ -111,4 +111,4 @@ One-time setup (yours, as the app owner):
 
 - Tokens live only in Google Secret Manager. Never put them in the app or in this repo (it's public).
 - The webhook rejects any request without a valid Meta signature.
-- Firestore rules currently deny all client access; only the backend can read/write. The app-sync step will open read/write to the signed-in doctor only.
+- Firestore rules let a signed-in person read and write only the clinic that lists them. Tokens, number routing and signup sessions are server-only.
