@@ -81,7 +81,7 @@ data class Income(
     foreignKeys = [
         ForeignKey(entity = Patient::class, parentColumns = ["id"], childColumns = ["patientId"], onDelete = ForeignKey.SET_NULL),
     ],
-    indices = [Index("patientId"), Index("startMillis")],
+    indices = [Index("patientId"), Index("startMillis"), Index(value = ["remoteId"], unique = true)],
 )
 data class Appointment(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -97,6 +97,8 @@ data class Appointment(
     /** MANUAL or WHATSAPP. */
     val source: String = Patient.SOURCE_MANUAL,
     val reminderSentAt: Long? = null,
+    /** Firestore document id once the appointment is synced with the cloud (WhatsApp bookings, or pushed from the app). */
+    val remoteId: String? = null,
 ) {
     companion object {
         const val STATUS_SCHEDULED = "SCHEDULED"

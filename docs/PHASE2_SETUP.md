@@ -77,6 +77,18 @@ In the Firebase console → Firestore, create document `settings/clinic` (all fi
 
 From a phone you added as a test recipient, message the test number "Hi". You should get a list of days, then times; pick one and you get a confirmation, and `doctorWhatsApp` gets the alert. Logs: Firebase console → Functions → Logs.
 
+## 7. Show WhatsApp bookings in the app's calendar
+
+The app signs in to Firebase and syncs the `appointments` collection both ways. WhatsApp bookings appear in the calendar, and appointments added in the app block those slots for WhatsApp.
+
+1. **Firebase config for the APK.** `google-services.json` is not committed because this repo is public. Add it as a GitHub secret instead: repo **Settings → Secrets and variables → Actions → New repository secret**, name `GOOGLE_SERVICES_JSON`, value = the whole contents of the file. The next CI build makes an APK with sync switched on. Builds without the secret still work, offline only.
+2. **Doctor's sign-in.** Firebase console → **Build → Authentication → Get started → Email/Password → Enable** (leave "Email link" off). Then **Users → Add user** with the doctor's email and a password. Copy the new user's **User UID**.
+3. **Allow that account.** In Firestore, open `settings/clinic` and add a field `staffUids` of type **array**, with the UID as a string item. Only listed accounts can read or write clinic data.
+4. **Deploy the rules:** from `backend/`, run `firebase deploy --only firestore:rules`.
+5. **In the app:** Settings → WhatsApp bookings sync → sign in. Bookings from the last 30 days onward appear in the calendar. If it says the account isn't allowed, check step 3 and tap **Try again**.
+
+Note: appointments added in the app also get the automatic WhatsApp reminder the day before (a template message, which Meta charges for).
+
 ## Security notes
 
 - Tokens live only in Google Secret Manager. Never put them in the app or in this repo (it's public).

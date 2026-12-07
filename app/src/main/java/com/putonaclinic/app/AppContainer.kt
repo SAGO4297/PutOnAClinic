@@ -2,6 +2,7 @@ package com.putonaclinic.app
 
 import android.content.Context
 import com.putonaclinic.app.data.ClinicDatabase
+import com.putonaclinic.app.data.CloudSync
 import com.putonaclinic.app.data.ContactsImporter
 import com.putonaclinic.app.data.SettingsStore
 import kotlinx.coroutines.CoroutineScope
@@ -19,4 +20,7 @@ class AppContainer(context: Context) {
      * navigates away and the screen's ViewModel is cleared.
      */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Syncs the calendar with WhatsApp bookings in the cloud once the doctor signs in (Settings). */
+    val cloudSync = CloudSync(context, database, appScope)
 }

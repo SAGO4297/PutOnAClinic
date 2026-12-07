@@ -4,6 +4,9 @@
     <!-- Bulk import of patients from the doctor's phone contacts. Asked for only when the doctor taps Import. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
 
+    <!-- Cloud sync of WhatsApp bookings (Firebase). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Lets the app open SMS, dialer and WhatsApp on Android 11+ (package visibility). -->
     <queries>
         <intent>

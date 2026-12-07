@@ -1,8 +1,23 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Only the backend (Admin SDK, which bypasses these rules) writes for now.
-    // The Android app will get read/write access for the signed-in doctor in the app-sync step.
+    // The backend (Admin SDK) bypasses these rules. They only apply to the Android app.
+    // A signed-in Firebase account may sync only if its UID is listed in settings/clinic.staffUids.
+    function isStaff() {
+      return request.auth != null
+        && request.auth.uid in get(/databases/$(database)/documents/settings/clinic).data.get('staffUids', []);
+    }
+
+    match /appointments/{id} {
+      allow read, write: if isStaff();
+    }
+    match /patients/{id} {
+      allow read, write: if isStaff();
+    }
+    match /settings/{id} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
     match /{document=**} {
       allow read, write: if false;
     }

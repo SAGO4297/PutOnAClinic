@@ -5,6 +5,13 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Firebase (cloud sync of WhatsApp bookings) is switched on only when app/google-services.json is present.
+// The file is not committed because this repo is public; CI writes it from the GOOGLE_SERVICES_JSON secret.
+// Without it the app builds and runs fully offline, and Settings says cloud sync isn't set up.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.putonaclinic.app"
     compileSdk = 35
@@ -58,6 +65,9 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
     debugImplementation(libs.androidx.ui.tooling)
 
     testImplementation(libs.junit)

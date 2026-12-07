@@ -84,7 +84,7 @@ class CalendarViewModel(private val container: AppContainer) : ViewModel() {
                 it.copy(id = patientDao.upsert(it))
             }
         }
-        val appt = (existing ?: Appointment(patientId = resolved.id, patientName = resolved.name, patientPhone = resolved.phone, startMillis = startMillis))
+        val appt = (existing?.let { withLatestRemoteId(it) } ?: Appointment(patientId = resolved.id, patientName = resolved.name, patientPhone = resolved.phone, startMillis = startMillis))
             .copy(
                 patientId = resolved.id,
                 patientName = resolved.name,
@@ -93,13 +93,33 @@ class CalendarViewModel(private val container: AppContainer) : ViewModel() {
                 durationMinutes = durationMinutes,
                 notes = notes.trim(),
             )
-        apptDao.upsert(appt)
+        val newId = apptDao.upsert(appt)
+        container.cloudSync.push(if (appt.id == 0L) appt.copy(id = newId) else appt)
         return null
     }
 
-    fun setStatus(a: Appointment, status: String) = container.appScope.launch { apptDao.upsert(a.copy(status = status)) }
-    fun delete(a: Appointment) = container.appScope.launch { apptDao.delete(a) }
-    fun markReminderSent(a: Appointment) = container.appScope.launch { apptDao.markReminderSent(a.id, System.currentTimeMillis()) }
+    fun setStatus(a: Appointment, status: String) = container.appScope.launch {
+        val updated = withLatestRemoteId(a).copy(status = status)
+        apptDao.upsert(updated)
+        container.cloudSync.push(updated)
+    }
+
+    fun delete(a: Appointment) = container.appScope.launch {
+        val linked = withLatestRemoteId(a)
+        apptDao.delete(linked)
+        container.cloudSync.cancelRemote(linked)
+    }
+
+    fun markReminderSent(a: Appointment) = container.appScope.launch {
+        val at = System.currentTimeMillis()
+        apptDao.markReminderSent(a.id, at)
+        // Tells the server a reminder already went out, so it doesn't send a second one.
+        container.cloudSync.push(withLatestRemoteId(a).copy(reminderSentAt = at))
+    }
+
+    /** The screen may hold a copy from before sync linked it to the cloud; never drop that link. */
+    private suspend fun withLatestRemoteId(a: Appointment): Appointment =
+        if (a.remoteId != null || a.id == 0L) a else a.copy(remoteId = apptDao.get(a.id)?.remoteId)
 
     fun reminderText(a: Appointment): String {
         val s = container.settings.settings.value

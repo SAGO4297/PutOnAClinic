@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Patient::class, Lab::class, LabInvoice::class, Expense::class, Income::class, Appointment::class,
         Specialist::class, SpecialistVisit::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class ClinicDatabase : RoomDatabase() {
@@ -42,7 +42,15 @@ abstract class ClinicDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS = arrayOf(MIGRATION_1_2)
+        /** v3: appointments remember their Firestore document id for cloud sync. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `appointments` ADD COLUMN `remoteId` TEXT")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_appointments_remoteId` ON `appointments` (`remoteId`)")
+            }
+        }
+
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
         fun create(context: Context, name: String = "clinic.db"): ClinicDatabase =
             Room.databaseBuilder(context, ClinicDatabase::class.java, name)

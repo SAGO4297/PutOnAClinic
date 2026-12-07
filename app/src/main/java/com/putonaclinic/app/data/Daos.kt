@@ -118,6 +118,16 @@ interface AppointmentDao {
 
     @Query("UPDATE appointments SET reminderSentAt = :at WHERE id = :id")
     suspend fun markReminderSent(id: Long, at: Long)
+
+    @Query("SELECT * FROM appointments WHERE remoteId = :remoteId LIMIT 1")
+    suspend fun findByRemoteId(remoteId: String): Appointment?
+
+    @Query("UPDATE appointments SET remoteId = :remoteId WHERE id = :id")
+    suspend fun setRemoteId(id: Long, remoteId: String)
+
+    /** Upcoming appointments made in the app before cloud sync was switched on. */
+    @Query("SELECT * FROM appointments WHERE remoteId IS NULL AND status = 'SCHEDULED' AND startMillis >= :fromMillis")
+    suspend fun unsyncedFrom(fromMillis: Long): List<Appointment>
 }
 
 @Dao

@@ -11,7 +11,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -68,11 +67,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                 supportingText = { Text("Placeholders: {patient} {doctor} {clinic} {date} {time}") },
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text(
-                "All data is stored only on this phone for now.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             Button(
                 onClick = {
                     store.save(
@@ -89,6 +83,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Save") }
+            CloudSyncSection()
         }
     }
 }

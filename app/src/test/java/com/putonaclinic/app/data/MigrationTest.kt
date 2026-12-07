@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
  * instead of crashing the doctor's phone (or wiping their data).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], application = android.app.Application::class)
 class MigrationTest {
 
     private val v1Schema = listOf(
@@ -37,7 +37,7 @@ class MigrationTest {
     )
 
     @Test
-    fun migrate1To2KeepsDataAndAddsSpecialists() {
+    fun migrateFromV1KeepsDataAndAddsNewTables() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "migration-test.db"
         context.deleteDatabase(name)
@@ -47,6 +47,7 @@ class MigrationTest {
         SQLiteDatabase.openOrCreateDatabase(file, null).use { raw ->
             v1Schema.forEach { raw.execSQL(it) }
             raw.execSQL("INSERT INTO patients (name, phone, email, notes, source, createdAt) VALUES ('Asha', '+919876543210', '', '', 'MANUAL', 0)")
+            raw.execSQL("INSERT INTO appointments (patientId, patientName, patientPhone, startMillis, durationMinutes, notes, status, source, reminderSentAt) VALUES (1, 'Asha', '+919876543210', 5000, 15, '', 'SCHEDULED', 'MANUAL', NULL)")
             raw.execSQL("INSERT INTO incomes (source, patientName, description, amountMinor, dateEpochDay) VALUES ('Consultation', 'Asha', '', 50000, 20000)")
             raw.version = 1
         }
@@ -62,6 +63,11 @@ class MigrationTest {
                 val visits = db.specialistDao().observeVisitsBetween(0, 10_000).first()
                 assertEquals("Dr. Rao", visits.single().specialistName)
                 assertEquals(300000L, db.specialistDao().observeVisitFees().first().single().feeMinor)
+
+                // v3: existing appointments survive and can be linked to a cloud document.
+                val appt = db.appointmentDao().unsyncedFrom(0).single()
+                db.appointmentDao().setRemoteId(appt.id, "app-test")
+                assertEquals("Asha", db.appointmentDao().findByRemoteId("app-test")?.patientName)
             }
         } finally {
             db.close()
