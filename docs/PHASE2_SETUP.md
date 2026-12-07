@@ -31,7 +31,8 @@ Everything below needs **your** accounts, so I can't do it for you. Rough time: 
    - Name `appointment_reminder`, body:
      `Hello {{1}}, this is a reminder of your appointment at {{2}} on {{3}} at {{4}}. Reply to this message if you need to reschedule.`
    - Name `new_booking_alert`, body:
-     `New WhatsApp booking: {{1}} ({{2}}) for {{3}}.`
+     `Hello Doctor, a new appointment has been booked through WhatsApp. Patient name: {{1}}. Phone number: {{2}}. Appointment time: {{3}}. The patient has been added to your contacts in the app.`
+     (Meta rejects templates that are short for their number of variables, so keep the extra words.)
    Approval is usually quick. Until approved, bookings still work; only the doctor alert and reminders fail (and are logged).
 8. Later, for real patients: add the clinic's own number (it must not be active on the normal WhatsApp app), and complete business verification to lift messaging limits.
 
