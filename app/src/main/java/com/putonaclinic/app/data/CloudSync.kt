@@ -23,6 +23,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,14 +49,28 @@ import kotlin.coroutines.resumeWithException
  * Sign-in is with Google or a phone number (SMS code), so it works again on a new phone with no
  * passwords. Firestore rules only let emails / phone numbers listed in settings/clinic read or write.
  */
-class CloudSync(private val context: Context, db: ClinicDatabase, private val scope: CoroutineScope) {
+class CloudSync(
+    private val context: Context,
+    db: ClinicDatabase,
+    private val scope: CoroutineScope,
+    /** Clinic and doctor name from the app's settings, used when a new clinic is created in the cloud. */
+    private val clinicDefaults: () -> Pair<String, String>,
+) {
 
     sealed interface State {
         /** This build has no google-services.json, so there is nothing to sync with. */
         data object NotConfigured : State
         data object SignedOut : State
         /** [account] is the Google email or the phone number used to sign in. */
-        data class SignedIn(val account: String, val uid: String, val problem: String? = null) : State
+        data class SignedIn(
+            val account: String,
+            val uid: String,
+            val problem: String? = null,
+            /** Null until the server has told us which clinic this account belongs to. */
+            val clinicId: String? = null,
+            val whatsappNumber: String = "",
+            val whatsappConnected: Boolean = false,
+        ) : State
     }
 
     private val apptDao = db.appointmentDao()
@@ -64,7 +80,11 @@ class CloudSync(private val context: Context, db: ClinicDatabase, private val sc
     private val configured = FirebaseApp.getApps(context).isNotEmpty()
     private val auth: FirebaseAuth? = if (configured) FirebaseAuth.getInstance() else null
     private val firestore: FirebaseFirestore? = if (configured) FirebaseFirestore.getInstance() else null
+    private val functions: FirebaseFunctions? = if (configured) FirebaseFunctions.getInstance(REGION) else null
     private var registration: ListenerRegistration? = null
+
+    /** clinics/{clinicId} for the signed-in doctor; appointments sync under it. */
+    @Volatile private var clinicPath: String? = null
 
     private val _state = MutableStateFlow<State>(if (configured) State.SignedOut else State.NotConfigured)
     val state: StateFlow<State> = _state.asStateFlow()
@@ -75,10 +95,14 @@ class CloudSync(private val context: Context, db: ClinicDatabase, private val sc
             val user = a.currentUser
             if (user == null) {
                 stopListening()
+                clinicPath = null
                 _state.value = State.SignedOut
             } else {
-                _state.value = State.SignedIn(user.email?.takeIf { it.isNotBlank() } ?: user.phoneNumber.orEmpty(), user.uid)
-                startListening()
+                val current = _state.value
+                if (current !is State.SignedIn || current.uid != user.uid) {
+                    _state.value = State.SignedIn(user.email?.takeIf { it.isNotBlank() } ?: user.phoneNumber.orEmpty(), user.uid)
+                    scope.launch { loadClinic() }
+                }
             }
         }
     }
@@ -159,12 +183,45 @@ class CloudSync(private val context: Context, db: ClinicDatabase, private val sc
         return if (res == 0) null else context.getString(res).ifBlank { null }
     }
 
-    /** Restarts syncing after a problem, e.g. once the account was added to staffUids. */
+    /** Restarts syncing after a problem, and refreshes the clinic's WhatsApp status (e.g. after connecting). */
     fun retry() {
         if (auth?.currentUser != null) {
             clearProblem()
-            startListening()
+            scope.launch { loadClinic() }
         }
+    }
+
+    /** Asks the server which clinic this account belongs to (it creates one the first time), then starts syncing. */
+    private suspend fun loadClinic() {
+        val fns = functions ?: return
+        try {
+            val (clinicName, doctorName) = clinicDefaults()
+            val result = fns.getHttpsCallable("myClinic")
+                .call(mapOf("clinicName" to clinicName, "doctorName" to doctorName)).await()
+            val data = result.data as? Map<*, *> ?: error("Unexpected reply from the server")
+            val clinicId = data["clinicId"] as? String ?: error("The server didn't return a clinic")
+            clinicPath = "clinics/$clinicId"
+            val current = _state.value
+            if (current is State.SignedIn) {
+                _state.value = current.copy(
+                    problem = null,
+                    clinicId = clinicId,
+                    whatsappNumber = data["whatsappNumber"] as? String ?: "",
+                    whatsappConnected = data["whatsappConnected"] as? Boolean ?: false,
+                )
+            }
+            stopListening()
+            startListening()
+        } catch (e: Exception) {
+            report(e)
+        }
+    }
+
+    /** Returns the link to Meta's signup page for this clinic, or throws with a readable message. */
+    suspend fun whatsAppSignupUrl(): String {
+        val fns = functions ?: error(NOT_SET_UP)
+        val result = fns.getHttpsCallable("startWhatsAppSignup").call(emptyMap<String, Any>()).await()
+        return (result.data as? Map<*, *>)?.get("url") as? String ?: error("The server didn't return a link")
     }
 
     fun signOut() {
@@ -174,6 +231,7 @@ class CloudSync(private val context: Context, db: ClinicDatabase, private val sc
     /** Sends an appointment saved in the app to the cloud. Does nothing when not signed in. */
     fun push(appointment: Appointment) {
         val fs = firestore ?: return
+        val base = clinicPath ?: return
         if (auth?.currentUser == null) return
         scope.launch {
             try {
@@ -193,7 +251,7 @@ class CloudSync(private val context: Context, db: ClinicDatabase, private val sc
                     data["createdAt"] = System.currentTimeMillis()
                     apptDao.setRemoteId(appointment.id, remoteId)
                 }
-                fs.collection(COLLECTION).document(remoteId).set(data, SetOptions.merge()).await()
+                fs.collection("$base/$APPOINTMENTS").document(remoteId).set(data, SetOptions.merge()).await()
             } catch (e: Exception) {
                 report(e)
             }
@@ -204,10 +262,11 @@ class CloudSync(private val context: Context, db: ClinicDatabase, private val sc
     fun cancelRemote(appointment: Appointment) {
         val fs = firestore ?: return
         val remoteId = appointment.remoteId ?: return
+        val base = clinicPath ?: return
         if (auth?.currentUser == null) return
         scope.launch {
             try {
-                fs.collection(COLLECTION).document(remoteId).update("status", Appointment.STATUS_CANCELLED).await()
+                fs.collection("$base/$APPOINTMENTS").document(remoteId).update("status", Appointment.STATUS_CANCELLED).await()
             } catch (e: Exception) {
                 report(e)
             }
@@ -216,9 +275,10 @@ class CloudSync(private val context: Context, db: ClinicDatabase, private val sc
 
     private fun startListening() {
         val fs = firestore ?: return
+        val base = clinicPath ?: return
         if (registration != null) return
         val from = System.currentTimeMillis() - PAST_WINDOW_MILLIS
-        registration = fs.collection(COLLECTION)
+        registration = fs.collection("$base/$APPOINTMENTS")
             .whereGreaterThanOrEqualTo("startMillis", from)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
@@ -278,7 +338,9 @@ class CloudSync(private val context: Context, db: ClinicDatabase, private val sc
     private fun report(e: Exception) {
         Log.w(TAG, "Cloud sync problem", e)
         val message = if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-            "This account isn't allowed to sync yet. Add this email to staffEmails, or this phone number to staffPhones, in the settings/clinic document in Firestore, then tap Try again."
+            "This account can't open the clinic's bookings. Tap Try again; if it keeps happening, ask the clinic owner to add your email or number."
+        } else if (e is FirebaseFunctionsException && e.code == FirebaseFunctionsException.Code.NOT_FOUND) {
+            "The clinic server is out of date. Deploy the latest functions, then tap Try again."
         } else {
             e.message ?: "Sync failed"
         }
@@ -294,7 +356,8 @@ class CloudSync(private val context: Context, db: ClinicDatabase, private val sc
     private companion object {
         const val TAG = "CloudSync"
         const val NOT_SET_UP = "Cloud sync isn't set up in this version of the app"
-        const val COLLECTION = "appointments"
+        const val APPOINTMENTS = "appointments"
+        const val REGION = "asia-south1"
         const val PAST_WINDOW_MILLIS = 30L * 24 * 60 * 60 * 1000
     }
 }

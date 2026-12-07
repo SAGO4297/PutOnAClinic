@@ -22,5 +22,7 @@ class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Syncs the calendar with WhatsApp bookings in the cloud once the doctor signs in (Settings). */
-    val cloudSync = CloudSync(context, database, appScope)
+    val cloudSync = CloudSync(context, database, appScope) {
+        settings.settings.value.let { it.clinicName to it.doctorName }
+    }
 }

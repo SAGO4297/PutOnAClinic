@@ -3,6 +3,8 @@ package com.putonaclinic.app.ui.settings
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
@@ -10,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.putonaclinic.app.data.CloudSync
 import com.putonaclinic.app.domain.PhoneNumbers
 import com.putonaclinic.app.ui.components.PhoneField
@@ -53,12 +55,11 @@ fun CloudSyncSection() {
                 CloudSync.State.SignedOut -> SignInForm(sync)
                 is CloudSync.State.SignedIn -> {
                     Text("Signed in as ${s.account}", style = MaterialTheme.typography.bodyMedium)
-                    if (s.problem == null) {
-                        Hint("Bookings made on WhatsApp appear in the calendar automatically, and appointments you add here block those slots for WhatsApp.")
-                    } else {
-                        Text(s.problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    when {
+                        s.problem != null -> Text(s.problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        s.clinicId == null -> Hint("Connecting to your clinic…")
+                        else -> WhatsAppConnection(sync, s)
                     }
-                    SelectionContainer { Hint("Account ID: ${s.uid}") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (s.problem != null) OutlinedButton(onClick = { sync.retry() }) { Text("Try again") }
                         TextButton(onClick = { sync.signOut() }) { Text("Sign out") }
@@ -67,6 +68,52 @@ fun CloudSyncSection() {
             }
         }
     }
+}
+
+/** Shows the clinic's booking number, or the button that opens Meta's signup to connect one. */
+@Composable
+private fun ColumnScope.WhatsAppConnection(sync: CloudSync, s: CloudSync.State.SignedIn) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var opened by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    // Coming back from the signup page: ask the server whether the number is now connected.
+    LifecycleResumeEffect(opened) {
+        if (opened) sync.retry()
+        onPauseOrDispose { }
+    }
+
+    if (s.whatsappConnected) {
+        Hint(
+            if (s.whatsappNumber.isNotBlank()) "Patients book by messaging ${s.whatsappNumber} on WhatsApp. Bookings appear in the calendar automatically."
+            else "Patients book on your clinic's WhatsApp number. Bookings appear in the calendar automatically.",
+        )
+    } else {
+        Hint("Connect your clinic's WhatsApp number so patients can book by messaging it. You'll log in to Facebook and verify the number with a code.")
+    }
+    val label = if (s.whatsappConnected) "Connect a different number" else "Connect WhatsApp"
+    val onClick: () -> Unit = {
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                val url = sync.whatsAppSignupUrl()
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                opened = true
+            } catch (e: Exception) {
+                error = e.message ?: "Couldn't open WhatsApp signup"
+            }
+            busy = false
+        }
+    }
+    if (s.whatsappConnected) {
+        TextButton(onClick = onClick, enabled = !busy) { Text(label) }
+    } else {
+        Button(onClick = onClick, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Opening…" else label) }
+    }
+    error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 }
 
 @Composable

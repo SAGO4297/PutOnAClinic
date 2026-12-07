@@ -93,6 +93,20 @@ The app signs in to Firebase with **Google** or a **phone number (SMS code)** an
 
 Note: appointments added in the app also get the automatic WhatsApp reminder the day before (a template message, which Meta charges for).
 
+## 8. Let each doctor connect their own WhatsApp number
+
+Every doctor gets their own clinic in the cloud (`clinics/{clinicId}`, created the first time they sign in to the app). In **Settings → Connect WhatsApp**, the app opens a page that runs Meta's Embedded Signup popup: the doctor logs in to Facebook, picks or verifies their clinic number, and the server links it to their clinic (business token, webhook subscription, number registration and the two templates are all done automatically). Incoming messages are routed by the number they were sent to. The doctor adds their own payment method in WhatsApp Manager; Meta bills them directly.
+
+The original clinic (the one in `settings/clinic`) keeps working on the server's own number. It moves to `clinics/` automatically the first time a doctor listed in it signs in to the updated app.
+
+One-time setup (yours, as the app owner):
+
+1. **Signup configuration.** Meta app → **Facebook Login for Business → Configurations → Create**, choose the **WhatsApp Embedded Signup** variation with Cloud API. Copy the **Configuration ID**.
+2. **Login settings.** Facebook Login for Business → **Settings**: turn on Client OAuth login, Web OAuth login, Enforce HTTPS, Embedded Browser OAuth Login, Strict mode and **Login with the JavaScript SDK**. Add `putonaclinic-ce917.web.app` to **Allowed domains for the JavaScript SDK**, and `https://putonaclinic-ce917.web.app/` to **Valid OAuth Redirect URIs**.
+3. **Webhook field.** WhatsApp → Configuration → Webhook fields: also subscribe to **account_update**.
+4. **Deploy** from `backend/`: `firebase deploy --only functions,hosting,firestore:rules`. On the first run it asks for `META_APP_ID` (your Meta app id) and `META_SIGNUP_CONFIG_ID` (from step 1); they are saved in `functions/.env.<project>`.
+5. **Tech Provider approval.** App Dashboard → Use cases → WhatsApp → Customize → **Tech Provider onboarding**: business verification, then App Review for `whatsapp_business_messaging` and `whatsapp_business_management` (advanced access). Until approved, only people with a role on the Meta app (admin, developer, tester) can complete the signup, and you can onboard up to 10 new clinics a week.
+
 ## Security notes
 
 - Tokens live only in Google Secret Manager. Never put them in the app or in this repo (it's public).
