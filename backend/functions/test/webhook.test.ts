@@ -1,6 +1,6 @@
 import { createHmac } from "crypto";
 import { describe, expect, it } from "vitest";
-import { extractMessages } from "../src/webhookPayload";
+import { extractByNumber, extractMessages } from "../src/webhookPayload";
 import { verifySignature } from "../src/whatsapp";
 
 describe("webhook", () => {
@@ -32,5 +32,20 @@ describe("webhook", () => {
       { from: "919876543210", profileName: "Asha", text: undefined, listReplyId: "day:2026-12-07" },
     ]);
     expect(extractMessages({ entry: [{ changes: [{ value: { statuses: [{}] } }] }] })).toEqual([]);
+  });
+
+  it("groups messages by the clinic number they were sent to", () => {
+    const payload = {
+      entry: [
+        { changes: [{ value: { metadata: { phone_number_id: "111" }, messages: [{ from: "919800000001", type: "text", text: { body: "hi" } }] } }] },
+        { changes: [{ value: { metadata: { phone_number_id: "222" }, messages: [{ from: "919800000002", type: "text", text: { body: "hello" } }] } }] },
+        { changes: [{ value: { metadata: { phone_number_id: "111" }, statuses: [{}] } }] },
+      ],
+    };
+    const batches = extractByNumber(payload);
+    expect(batches.map((b) => [b.phoneNumberId, b.messages.map((m) => m.from)])).toEqual([
+      ["111", ["919800000001"]],
+      ["222", ["919800000002"]],
+    ]);
   });
 });

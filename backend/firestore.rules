@@ -2,32 +2,55 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // The backend (Admin SDK) bypasses these rules. They only apply to the Android app.
-    // A signed-in Firebase account may sync only if settings/clinic lists it:
-    //   staffEmails: ["doctor@gmail.com"]   (Google sign-in; write emails in lowercase)
-    //   staffPhones: ["+919876543210"]      (phone/SMS sign-in, with country code)
-    //   staffUids:   ["..."]                (any account, by its Firebase UID)
-    function clinic() {
-      return get(/databases/$(database)/documents/settings/clinic).data;
+    //
+    // Each doctor's clinic lives at clinics/{clinicId}, with appointments and patients underneath.
+    // People may use a clinic if it lists them:
+    //   staffUids:   Firebase account ids (filled in automatically on first sign-in)
+    //   staffEmails: Google emails, lowercase, e.g. "doctor@gmail.com"
+    //   staffPhones: numbers with country code, e.g. "+919876543210"
+    function signedIn() {
+      return request.auth != null;
     }
-    function isStaff() {
-      let token = request.auth.token;
-      return request.auth != null && (
-        request.auth.uid in clinic().get('staffUids', [])
-        || (token.get('email_verified', false) == true && token.get('email', '') in clinic().get('staffEmails', []))
-        || (token.get('phone_number', '') != '' && token.get('phone_number', '') in clinic().get('staffPhones', []))
-      );
+    function listedIn(data) {
+      return request.auth.uid in data.get('staffUids', [])
+        || (request.auth.token.get('email_verified', false) == true
+            && request.auth.token.get('email', '') in data.get('staffEmails', []))
+        || (request.auth.token.get('phone_number', '') != ''
+            && request.auth.token.get('phone_number', '') in data.get('staffPhones', []));
+    }
+    function isMember(clinicId) {
+      return signedIn() && listedIn(get(/databases/$(database)/documents/clinics/$(clinicId)).data);
     }
 
+    match /clinics/{clinicId} {
+      allow read: if signedIn() && listedIn(resource.data);
+      // The app may edit the clinic's own settings, but not who belongs to it or its WhatsApp link.
+      allow update: if signedIn() && listedIn(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'clinicName', 'doctorName', 'doctorWhatsApp', 'workingHours', 'closedDates',
+          'slotMinutes', 'bookingDaysAhead', 'minNoticeMinutes', 'timeZone']);
+      allow create, delete: if false;
+
+      match /appointments/{id} {
+        allow read, write: if isMember(clinicId);
+      }
+      match /patients/{id} {
+        allow read, write: if isMember(clinicId);
+      }
+    }
+
+    // Original single-clinic layout, kept readable for its staff until the app moves it to clinics/.
+    match /settings/clinic {
+      allow read: if signedIn() && listedIn(resource.data);
+    }
     match /appointments/{id} {
-      allow read, write: if isStaff();
+      allow read, write: if signedIn() && listedIn(get(/databases/$(database)/documents/settings/clinic).data);
     }
     match /patients/{id} {
-      allow read, write: if isStaff();
+      allow read, write: if signedIn() && listedIn(get(/databases/$(database)/documents/settings/clinic).data);
     }
-    match /settings/{id} {
-      allow read: if isStaff();
-      allow write: if false;
-    }
+
+    // phoneNumbers, clinicSecrets, signupSessions and everything else: server only.
     match /{document=**} {
       allow read, write: if false;
     }

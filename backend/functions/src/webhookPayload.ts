@@ -23,3 +23,25 @@ export function extractMessages(body: unknown): IncomingMessage[] {
   }
   return out;
 }
+
+/** Messages grouped by the business number they were sent to, so each goes to the right clinic. */
+export interface InboundBatch {
+  /** Meta's id for the clinic's WhatsApp number (metadata.phone_number_id). */
+  phoneNumberId: string;
+  messages: IncomingMessage[];
+}
+
+export function extractByNumber(body: unknown): InboundBatch[] {
+  const batches = new Map<string, IncomingMessage[]>();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  for (const entry of (body as any)?.entry ?? []) {
+    for (const change of entry?.changes ?? []) {
+      const value = change?.value ?? {};
+      const id = String(value?.metadata?.phone_number_id ?? "");
+      const msgs = extractMessages({ entry: [{ changes: [{ value }] }] });
+      if (!id || msgs.length === 0) continue;
+      batches.set(id, [...(batches.get(id) ?? []), ...msgs]);
+    }
+  }
+  return [...batches].map(([phoneNumberId, messages]) => ({ phoneNumberId, messages }));
+}

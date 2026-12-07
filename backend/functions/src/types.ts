@@ -68,3 +68,23 @@ export interface Patient {
   source: "WHATSAPP" | "MANUAL" | "CONTACTS";
   createdAt: number;
 }
+
+/** WhatsApp number connected by the doctor through Meta's Embedded Signup. */
+export interface ClinicWhatsApp {
+  wabaId: string;
+  phoneNumberId: string;
+  displayPhone: string;
+  connectedAt: number;
+  /** True for the original clinic, which uses the server's own token (WHATSAPP_TOKEN). */
+  legacy?: boolean;
+}
+
+/** clinics/{clinicId}: settings plus who may use the clinic. Appointments and patients are subcollections. */
+export interface ClinicDoc extends Partial<ClinicSettings> {
+  ownerUid: string;
+  staffUids: string[];
+  staffEmails: string[];
+  staffPhones: string[];
+  createdAt: number;
+  whatsapp?: ClinicWhatsApp;
+}
