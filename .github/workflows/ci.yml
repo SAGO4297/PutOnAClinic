@@ -26,6 +26,16 @@ jobs:
           else
             echo "No GOOGLE_SERVICES_JSON secret; building without cloud sync."
           fi
+      - name: Add signing key (keeps Google and phone sign-in working across builds)
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > app/clinic-debug.keystore
+            echo "Signing with the clinic key."
+          else
+            echo "No SIGNING_KEYSTORE_BASE64 secret; using a throwaway debug key."
+          fi
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
       - name: Build debug APK

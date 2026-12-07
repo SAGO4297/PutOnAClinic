@@ -1,12 +1,17 @@
 package com.putonaclinic.app.ui.settings
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -20,12 +25,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.putonaclinic.app.data.CloudSync
+import com.putonaclinic.app.domain.PhoneNumbers
+import com.putonaclinic.app.ui.components.PhoneField
 import com.putonaclinic.app.ui.components.appContainer
+import com.putonaclinic.app.ui.components.clinicSettings
 import kotlinx.coroutines.launch
 
 /** Sign-in for syncing the calendar with WhatsApp bookings. */
@@ -43,7 +52,7 @@ fun CloudSyncSection() {
                 )
                 CloudSync.State.SignedOut -> SignInForm(sync)
                 is CloudSync.State.SignedIn -> {
-                    Text("Signed in as ${s.email}", style = MaterialTheme.typography.bodyMedium)
+                    Text("Signed in as ${s.account}", style = MaterialTheme.typography.bodyMedium)
                     if (s.problem == null) {
                         Hint("Bookings made on WhatsApp appear in the calendar automatically, and appointments you add here block those slots for WhatsApp.")
                     } else {
@@ -61,36 +70,79 @@ fun CloudSyncSection() {
 }
 
 @Composable
-private fun SignInForm(sync: CloudSync) {
+private fun ColumnScope.SignInForm(sync: CloudSync) {
     val scope = rememberCoroutineScope()
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val activity = LocalContext.current.findActivity()
+    val countryCode = clinicSettings().defaultCountryCode
+    var phone by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var verificationId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 
-    Hint("Sign in with the clinic account created in Firebase to see WhatsApp bookings in the calendar.")
-    OutlinedTextField(
-        email, { email = it }, label = { Text("Email") }, singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
-    )
-    OutlinedTextField(
-        password, { password = it }, label = { Text("Password") }, singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
-    )
-    error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-    OutlinedButton(
-        enabled = !busy,
+    Hint("Sign in once to see WhatsApp bookings in the calendar. Use the same account on a new phone to connect it again.")
+
+    Button(
+        enabled = !busy && activity != null,
         onClick = {
             busy = true
+            error = null
             scope.launch {
-                error = sync.signIn(email, password)
+                error = sync.signInWithGoogle(activity!!)
                 busy = false
-                if (error == null) password = ""
             }
         },
         modifier = Modifier.fillMaxWidth(),
-    ) { Text(if (busy) "Signing in…" else "Sign in") }
+    ) { Text("Continue with Google") }
+
+    Text("or", style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.CenterHorizontally))
+
+    if (verificationId == null) {
+        PhoneField(phone, { phone = it }, label = "Mobile number", modifier = Modifier.fillMaxWidth())
+        OutlinedButton(
+            enabled = !busy && activity != null,
+            onClick = {
+                val normalized = PhoneNumbers.normalize(phone, countryCode)
+                if (normalized == null) {
+                    error = "Enter a valid mobile number"
+                    return@OutlinedButton
+                }
+                busy = true
+                error = null
+                sync.sendCode(
+                    activity!!, normalized,
+                    codeSent = { id -> verificationId = id; busy = false },
+                    onError = { msg -> error = msg; busy = false },
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(if (busy) "Sending code…" else "Send code by SMS") }
+    } else {
+        OutlinedTextField(
+            code, { v -> code = v.filter { it.isDigit() }.take(6) }, label = { Text("6-digit code") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedButton(
+            enabled = !busy,
+            onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    error = sync.confirmCode(verificationId!!, code)
+                    busy = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(if (busy) "Checking…" else "Verify and sign in") }
+        TextButton(onClick = { verificationId = null; code = "" }) { Text("Use a different number") }
+    }
+    error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable

@@ -13,3 +13,4 @@ build/
 *.keystore
 local.properties
 app/google-services.json
+app/clinic-debug.keystore

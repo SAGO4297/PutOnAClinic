@@ -1,10 +1,23 @@
 package com.putonaclinic.app.data
 
+import android.app.Activity
 import android.content.Context
 import android.util.Log
 import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseApp
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.FirebaseException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.PhoneAuthCredential
+import com.google.firebase.auth.PhoneAuthOptions
+import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -19,6 +32,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -30,16 +44,17 @@ import kotlin.coroutines.resumeWithException
  * - Push: appointments made or changed in the app are written to Firestore, so WhatsApp can't book
  *   a slot the doctor already filled and the server can send automatic reminders for them too.
  *
- * Sign-in is a Firebase email/password account created by the clinic in the Firebase console;
- * Firestore rules only let accounts listed in settings/clinic.staffUids read or write.
+ * Sign-in is with Google or a phone number (SMS code), so it works again on a new phone with no
+ * passwords. Firestore rules only let emails / phone numbers listed in settings/clinic read or write.
  */
-class CloudSync(context: Context, db: ClinicDatabase, private val scope: CoroutineScope) {
+class CloudSync(private val context: Context, db: ClinicDatabase, private val scope: CoroutineScope) {
 
     sealed interface State {
         /** This build has no google-services.json, so there is nothing to sync with. */
         data object NotConfigured : State
         data object SignedOut : State
-        data class SignedIn(val email: String, val uid: String, val problem: String? = null) : State
+        /** [account] is the Google email or the phone number used to sign in. */
+        data class SignedIn(val account: String, val uid: String, val problem: String? = null) : State
     }
 
     private val apptDao = db.appointmentDao()
@@ -62,22 +77,86 @@ class CloudSync(context: Context, db: ClinicDatabase, private val scope: Corouti
                 stopListening()
                 _state.value = State.SignedOut
             } else {
-                _state.value = State.SignedIn(user.email.orEmpty(), user.uid)
+                _state.value = State.SignedIn(user.email?.takeIf { it.isNotBlank() } ?: user.phoneNumber.orEmpty(), user.uid)
                 startListening()
             }
         }
     }
 
-    /** Returns an error message, or null when signed in. */
-    suspend fun signIn(email: String, password: String): String? {
-        val auth = auth ?: return "Cloud sync isn't set up in this version of the app"
-        if (email.isBlank() || password.isBlank()) return "Enter the email and password"
+    /** Shows the phone's Google accounts and signs in with the one chosen. Returns an error message, or null. */
+    suspend fun signInWithGoogle(activity: Activity): String? {
+        val auth = auth ?: return NOT_SET_UP
+        val clientId = webClientId()
+            ?: return "Google sign-in isn't switched on yet. Enable Google in Firebase Authentication and update google-services.json."
+        val option = GetGoogleIdOption.Builder()
+            .setServerClientId(clientId)
+            .setFilterByAuthorizedAccounts(false)
+            .setAutoSelectEnabled(true)
+            .build()
         return try {
-            auth.signInWithEmailAndPassword(email.trim(), password).await()
+            val result = CredentialManager.create(activity)
+                .getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(option).build())
+            val credential = result.credential
+            if (credential !is CustomCredential || credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                return "That account type isn't supported. Please choose a Google account."
+            }
+            val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+            auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
+            null
+        } catch (e: GetCredentialCancellationException) {
+            null
+        } catch (e: NoCredentialException) {
+            "No Google account on this phone. Add one in the phone's Settings, or sign in with your phone number."
+        } catch (e: Exception) {
+            e.message ?: "Google sign-in failed"
+        }
+    }
+
+    /**
+     * Texts a one-time code to [phoneE164] (e.g. +919876543210). On many phones Android reads the SMS
+     * and signs in by itself; otherwise [codeSent] gives the id to pass to [confirmCode].
+     */
+    fun sendCode(activity: Activity, phoneE164: String, codeSent: (verificationId: String) -> Unit, onError: (String) -> Unit) {
+        val auth = auth ?: return onError(NOT_SET_UP)
+        val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+            override fun onVerificationCompleted(credential: PhoneAuthCredential) {
+                auth.signInWithCredential(credential).addOnFailureListener { onError(it.message ?: "Sign-in failed") }
+            }
+
+            override fun onVerificationFailed(e: FirebaseException) {
+                onError(e.message ?: "Couldn't send the code")
+            }
+
+            override fun onCodeSent(verificationId: String, token: PhoneAuthProvider.ForceResendingToken) {
+                codeSent(verificationId)
+            }
+        }
+        PhoneAuthProvider.verifyPhoneNumber(
+            PhoneAuthOptions.newBuilder(auth)
+                .setPhoneNumber(phoneE164)
+                .setTimeout(60L, TimeUnit.SECONDS)
+                .setActivity(activity)
+                .setCallbacks(callbacks)
+                .build(),
+        )
+    }
+
+    /** Signs in with the 6-digit SMS code. Returns an error message, or null. */
+    suspend fun confirmCode(verificationId: String, code: String): String? {
+        val auth = auth ?: return NOT_SET_UP
+        if (code.length < 6) return "Enter the 6-digit code"
+        return try {
+            auth.signInWithCredential(PhoneAuthProvider.getCredential(verificationId, code)).await()
             null
         } catch (e: Exception) {
-            e.message ?: "Sign-in failed"
+            e.message ?: "That code didn't work"
         }
+    }
+
+    /** OAuth client id that the google-services plugin generates once Google sign-in is enabled. */
+    private fun webClientId(): String? {
+        val res = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+        return if (res == 0) null else context.getString(res).ifBlank { null }
     }
 
     /** Restarts syncing after a problem, e.g. once the account was added to staffUids. */
@@ -199,7 +278,7 @@ class CloudSync(context: Context, db: ClinicDatabase, private val scope: Corouti
     private fun report(e: Exception) {
         Log.w(TAG, "Cloud sync problem", e)
         val message = if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-            "This account isn't allowed to sync yet. Add the account ID below to staffUids in the settings/clinic document in Firestore."
+            "This account isn't allowed to sync yet. Add this email to staffEmails, or this phone number to staffPhones, in the settings/clinic document in Firestore, then tap Try again."
         } else {
             e.message ?: "Sync failed"
         }
@@ -214,6 +293,7 @@ class CloudSync(context: Context, db: ClinicDatabase, private val scope: Corouti
 
     private companion object {
         const val TAG = "CloudSync"
+        const val NOT_SET_UP = "Cloud sync isn't set up in this version of the app"
         const val COLLECTION = "appointments"
         const val PAST_WINDOW_MILLIS = 30L * 24 * 60 * 60 * 1000
     }

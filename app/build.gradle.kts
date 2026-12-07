@@ -24,6 +24,21 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        // A fixed signing key is needed for Google and phone sign-in: Firebase only trusts apps whose
+        // SHA fingerprints are registered. CI writes this keystore from the SIGNING_KEYSTORE_BASE64 secret.
+        // Without it, Android Studio's own debug key is used.
+        getByName("debug") {
+            val ks = file("clinic-debug.keystore")
+            if (ks.exists()) {
+                storeFile = ks
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -68,6 +83,9 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
     debugImplementation(libs.androidx.ui.tooling)
 
     testImplementation(libs.junit)

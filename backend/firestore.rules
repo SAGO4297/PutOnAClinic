@@ -2,10 +2,20 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // The backend (Admin SDK) bypasses these rules. They only apply to the Android app.
-    // A signed-in Firebase account may sync only if its UID is listed in settings/clinic.staffUids.
+    // A signed-in Firebase account may sync only if settings/clinic lists it:
+    //   staffEmails: ["doctor@gmail.com"]   (Google sign-in; write emails in lowercase)
+    //   staffPhones: ["+919876543210"]      (phone/SMS sign-in, with country code)
+    //   staffUids:   ["..."]                (any account, by its Firebase UID)
+    function clinic() {
+      return get(/databases/$(database)/documents/settings/clinic).data;
+    }
     function isStaff() {
-      return request.auth != null
-        && request.auth.uid in get(/databases/$(database)/documents/settings/clinic).data.get('staffUids', []);
+      let token = request.auth.token;
+      return request.auth != null && (
+        request.auth.uid in clinic().get('staffUids', [])
+        || (token.get('email_verified', false) == true && token.get('email', '') in clinic().get('staffEmails', []))
+        || (token.get('phone_number', '') != '' && token.get('phone_number', '') in clinic().get('staffPhones', []))
+      );
     }
 
     match /appointments/{id} {
