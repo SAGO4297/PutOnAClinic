@@ -35,6 +35,23 @@ export class MetaApi {
     return r.access_token;
   }
 
+  /**
+   * Renews an expiring (60-day) business token; returns the new token and its lifetime in seconds.
+   * Must run before the old token expires.
+   */
+  async refreshToken(token: string): Promise<{ token: string; expiresIn?: number }> {
+    const q = new URLSearchParams({
+      grant_type: "fb_exchange_token",
+      client_id: this.appId,
+      client_secret: this.appSecret,
+      set_token_expires_in_60_days: "true",
+      fb_exchange_token: token,
+    });
+    const r = await this.call<{ access_token?: string; expires_in?: number }>("GET", `oauth/access_token?${q}`, null);
+    if (!r.access_token) throw new Error("Token refresh returned no access_token");
+    return { token: r.access_token, expiresIn: r.expires_in };
+  }
+
   /** WABA ids the token was granted, for when the popup didn't pass them back. */
   async grantedWabaIds(businessToken: string): Promise<string[]> {
     const q = new URLSearchParams({ input_token: businessToken, access_token: `${this.appId}|${this.appSecret}` });

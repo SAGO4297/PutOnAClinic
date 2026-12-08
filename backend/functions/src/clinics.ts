@@ -34,6 +34,9 @@ export const REMINDER_TEMPLATE_BODY =
   "If you need to reschedule, simply reply to this message and we will help you.";
 
 const SESSION_TTL_MILLIS = 30 * 60_000;
+const DAY_MILLIS = 24 * 60 * 60_000;
+/** Business tokens from Embedded Signup last 60 days; renew once fewer than this many days remain. */
+const REFRESH_WHEN_DAYS_LEFT = 30;
 
 export class ClinicDirectory {
   /**
@@ -206,7 +209,8 @@ export class ClinicDirectory {
     const previous = ((await clinicRef.get()).data() as ClinicDoc | undefined)?.whatsapp?.phoneNumberId;
     const batch = this.db.batch();
     if (previous && previous !== number.id) batch.delete(this.db.doc(`phoneNumbers/${previous}`));
-    batch.set(this.db.doc(`clinicSecrets/${clinicId}`), { accessToken: token, pin, wabaId });
+    const now = Date.now();
+    batch.set(this.db.doc(`clinicSecrets/${clinicId}`), { accessToken: token, pin, wabaId, refreshedAt: now, expiresAt: now + 60 * DAY_MILLIS });
     batch.set(this.db.doc(`phoneNumbers/${number.id}`), { clinicId });
     batch.update(clinicRef, {
       whatsapp: { wabaId, phoneNumberId: number.id, displayPhone: number.display_phone_number, connectedAt: Date.now() },
@@ -214,6 +218,31 @@ export class ClinicDirectory {
     await batch.commit();
     return { displayPhone: number.display_phone_number };
   }
+}
+
+/**
+ * Renews every clinic's business token that has fewer than 30 days left, so connected numbers
+ * keep working without the doctor reconnecting. Returns how many were renewed.
+ */
+export async function refreshClinicTokens(db: Firestore, meta: MetaApi, now = Date.now()): Promise<number> {
+  const due = await db.collection("clinicSecrets").where("expiresAt", "<", now + REFRESH_WHEN_DAYS_LEFT * DAY_MILLIS).get();
+  let renewed = 0;
+  for (const doc of due.docs) {
+    const old = doc.get("accessToken") as string | undefined;
+    if (!old) continue;
+    try {
+      const { token, expiresIn } = await meta.refreshToken(old);
+      await doc.ref.update({
+        accessToken: token,
+        refreshedAt: now,
+        expiresAt: now + (expiresIn ? expiresIn * 1000 : 60 * DAY_MILLIS),
+      });
+      renewed++;
+    } catch (e) {
+      console.error(`Token refresh failed for clinic ${doc.id}; the doctor may need to reconnect WhatsApp`, e);
+    }
+  }
+  return renewed;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

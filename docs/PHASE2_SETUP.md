@@ -101,7 +101,7 @@ The original clinic (the one in `settings/clinic`) keeps working on the server's
 
 One-time setup (yours, as the app owner):
 
-1. **Signup configuration.** Meta app → **Facebook Login for Business → Configurations → Create**, choose the **WhatsApp Embedded Signup** variation with Cloud API. Copy the **Configuration ID**.
+1. **Signup configuration.** Meta app → **Facebook Login for Business → Configurations → Create from template** → **WhatsApp Embedded Signup** (60-day token) → Create from template. Copy the **Configuration ID**. (Plain "Create configuration" may only offer the General variation, which doesn't work.) The server renews each clinic's 60-day token every Monday, so doctors don't need to reconnect.
 2. **Login settings.** Facebook Login for Business → **Settings**: turn on Client OAuth login, Web OAuth login, Enforce HTTPS, Embedded Browser OAuth Login, Strict mode and **Login with the JavaScript SDK**. Add `putonaclinic-ce917.web.app` to **Allowed domains for the JavaScript SDK**, and `https://putonaclinic-ce917.web.app/` to **Valid OAuth Redirect URIs**.
 3. **Webhook field.** WhatsApp → Configuration → Webhook fields: also subscribe to **account_update**.
 4. **Deploy** from `backend/`: `firebase deploy --only functions,hosting,firestore:rules`. On the first run it asks for `META_APP_ID` (your Meta app id) and `META_SIGNUP_CONFIG_ID` (from step 1); they are saved in `functions/.env.<project>`.

@@ -6,7 +6,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { handleIncoming } from "./booking";
 import { extractByNumber } from "./webhookPayload";
-import { ClinicDirectory, Route } from "./clinics";
+import { ClinicDirectory, refreshClinicTokens, Route } from "./clinics";
 import { MetaApi } from "./meta";
 import { FirestoreStore } from "./firestoreStore";
 import { sendDueReminders } from "./reminders";
@@ -96,6 +96,15 @@ export const sendReminders = onSchedule(
       }
     }
     console.log(`Sent ${sent} reminder(s)`);
+  },
+);
+
+/** Renews clinics' 60-day WhatsApp business tokens well before they expire. */
+export const refreshWhatsAppTokens = onSchedule(
+  { schedule: "every monday 03:00", timeZone: "Asia/Kolkata", secrets: [WHATSAPP_APP_SECRET] },
+  async () => {
+    const renewed = await refreshClinicTokens(getFirestore(), metaApi());
+    console.log(`Renewed ${renewed} WhatsApp token(s)`);
   },
 );
 
